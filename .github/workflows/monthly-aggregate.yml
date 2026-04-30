@@ -22,8 +22,10 @@ jobs:
         run: |
           git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "git@github.com:"
           git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
-          # gh CLI authentication
-          echo "${GH_TOKEN}" | gh auth login --with-token
+          # gh CLI reads the GH_TOKEN env var directly when commands run, so an
+          # explicit `gh auth login` is unnecessary (and in fact errors out when
+          # GH_TOKEN is set, telling us to use the env var instead).
+          gh auth status
 
       - name: 🐍 Show Python version
         run: python3 --version
