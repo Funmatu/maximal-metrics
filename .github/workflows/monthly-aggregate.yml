@@ -30,6 +30,27 @@ jobs:
       - name: 🐍 Show Python version
         run: python3 --version
 
+      - name: 🔬 Diagnostic — verify gh repo list and one clone work
+        env:
+          GH_TOKEN: ${{ secrets.METRICS_AGGREGATOR_TOKEN }}
+        run: |
+          echo "==== git config (insteadOf) ===="
+          git config --global --get-all url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf || true
+          echo "==== gh repo list (first 3, see what sshUrl looks like) ===="
+          gh repo list --limit 3 --json name,sshUrl,visibility,isFork
+          echo "==== try one mirror clone explicitly (Funmatu/maximal-metrics, public) ===="
+          mkdir -p /tmp/diag
+          cd /tmp/diag
+          set +e
+          git clone --mirror "git@github.com:Funmatu/maximal-metrics.git" diag-public.git 2>&1 | head -10
+          echo "exit_public=$?"
+          echo "==== try one mirror clone of a private repo ===="
+          PRIVATE_URL=$(gh repo list --limit 200 --json name,sshUrl,visibility --jq '[.[] | select(.visibility=="PRIVATE")] | first | .sshUrl')
+          PRIVATE_NAME=$(gh repo list --limit 200 --json name,sshUrl,visibility --jq '[.[] | select(.visibility=="PRIVATE")] | first | .name')
+          echo "Trying private repo: $PRIVATE_NAME ($PRIVATE_URL)"
+          git clone --mirror "$PRIVATE_URL" diag-private.git 2>&1 | head -10
+          echo "exit_private=$?"
+
       - name: 📊 Run aggregation script
         env:
           GH_TOKEN: ${{ secrets.METRICS_AGGREGATOR_TOKEN }}
