@@ -33,31 +33,6 @@ jobs:
       - name: 🐍 Show Python version
         run: python3 --version
 
-      - name: 🔬 Diagnostic — verify gh repo list and one clone work
-        env:
-          GH_TOKEN: ${{ secrets.METRICS_AGGREGATOR_TOKEN }}
-        run: |
-          echo "==== git config (insteadOf) ===="
-          git config --global --get-all url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf
-          echo "==== try one mirror clone of a public repo ===="
-          mkdir -p /tmp/diag
-          cd /tmp/diag
-          set +e
-          git clone --mirror "git@github.com:Funmatu/maximal-metrics.git" diag-public.git
-          public_exit=$?
-          echo "exit_public=$public_exit"
-          echo "==== try one mirror clone of a private repo ===="
-          PRIVATE_URL=$(gh repo list --limit 200 --json name,sshUrl,visibility --jq '[.[] | select(.visibility=="PRIVATE")] | first | .sshUrl')
-          PRIVATE_NAME=$(gh repo list --limit 200 --json name,sshUrl,visibility --jq '[.[] | select(.visibility=="PRIVATE")] | first | .name')
-          echo "Trying private repo: $PRIVATE_NAME ($PRIVATE_URL)"
-          git clone --mirror "$PRIVATE_URL" diag-private.git
-          private_exit=$?
-          echo "exit_private=$private_exit"
-          # Fail fast if either clone path didn't work — saves a wasted run.
-          if [ "$public_exit" -ne 0 ] || [ "$private_exit" -ne 0 ]; then
-            exit 1
-          fi
-
       - name: 📊 Run aggregation script
         env:
           GH_TOKEN: ${{ secrets.METRICS_AGGREGATOR_TOKEN }}
