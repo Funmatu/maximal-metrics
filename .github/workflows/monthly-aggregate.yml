@@ -1,0 +1,75 @@
+name: Maximal Metrics (Monthly)
+
+on:
+  schedule:
+    # 毎月1日 00:00 UTC (= 09:00 JST)
+    - cron: "0 0 1 * *"
+  workflow_dispatch: {}
+
+jobs:
+  aggregate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: 📂 Checkout maximal-metrics
+        uses: actions/checkout@v4
+
+      - name: 🔐 Configure git auth (rewrite SSH/HTTPS clone URLs to use PAT)
+        env:
+          GH_TOKEN: ${{ secrets.METRICS_AGGREGATOR_TOKEN }}
+        run: |
+          git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "git@github.com:"
+          git config --global url."https://x-access-token:${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
+          # gh CLI authentication
+          echo "${GH_TOKEN}" | gh auth login --with-token
+
+      - name: 🐍 Show Python version
+        run: python3 --version
+
+      - name: 📊 Run aggregation script
+        env:
+          GH_TOKEN: ${{ secrets.METRICS_AGGREGATOR_TOKEN }}
+          # Disable interactive progress prints when stdout is not a TTY (no harm if ignored).
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python3 generate_metrics_local.py
+          ls -la my_full_metrics.svg
+
+      - name: 🛡️ Verify SVG output
+        run: |
+          if [ ! -f my_full_metrics.svg ]; then
+            echo "Error: my_full_metrics.svg was not generated"
+            exit 1
+          fi
+          SIZE=$(wc -c < my_full_metrics.svg)
+          echo "Generated SVG size: $SIZE bytes"
+          # Generated SVG is normally ~10-15KB; reject anything obviously truncated.
+          MIN_SIZE=5000
+          if [ "$SIZE" -lt "$MIN_SIZE" ]; then
+            echo "Error: SVG too small ($SIZE bytes < $MIN_SIZE), aggregation likely failed"
+            exit 1
+          fi
+
+      - name: 📂 Checkout Funmatu/Funmatu (target repo for the SVG)
+        uses: actions/checkout@v4
+        with:
+          repository: Funmatu/Funmatu
+          token: ${{ secrets.METRICS_AGGREGATOR_TOKEN }}
+          path: funmatu-profile
+          persist-credentials: true
+
+      - name: 🚀 Copy SVG into Funmatu/Funmatu and push
+        working-directory: funmatu-profile
+        run: |
+          cp ../my_full_metrics.svg my_full_metrics.svg
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add my_full_metrics.svg
+          if git diff --cached --quiet; then
+            echo "No changes to commit (aggregate output identical)."
+          else
+            git commit -m "Update Maximal Metrics aggregate"
+            git push
+          fi
