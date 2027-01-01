@@ -15,6 +15,9 @@ jobs:
     steps:
       - name: 📂 Checkout maximal-metrics
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.METRICS_AGGREGATOR_TOKEN }}
+          persist-credentials: true
 
       - name: 🔐 Configure git auth (rewrite SSH/HTTPS clone URLs to use PAT)
         env:
@@ -78,3 +81,10 @@ jobs:
             git commit -m "Update Maximal Metrics aggregate"
             git push
           fi
+
+      - name: 💓 Keep maximal-metrics active (prevent 60-day schedule auto-disable)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --allow-empty -m "chore(ci): keepalive after monthly aggregate ($(date -u +%Y-%m-%d))"
+          git push origin HEAD:main
